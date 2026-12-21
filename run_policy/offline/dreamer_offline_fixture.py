@@ -1,8 +1,10 @@
 """Generate identical synthetic inputs and compare native inference outputs.
 
-Run on Station only. No hardware or simulator required.
+No hardware, SDK, or simulator required for the offline verifier.
 """
 import argparse
+import hashlib
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +41,10 @@ def compare(fixture, reference, actual):
         raise ValueError(f'Unexpected dimensions: {inp.shape}, {ref.shape}, {got.shape}')
     if not all(np.isfinite(x).all() for x in (inp, ref, got)):
         raise ValueError('Nonfinite data')
+    flags = inp[:, 0]
+    if (not np.isin(flags, [0., 1.]).all() or flags[0] != 1.
+            or np.count_nonzero(flags == 1.) < 2):
+        raise ValueError('Invalid fixture reset sequence')
     for x in (ref,got):
         if (not np.array_equal(x[:,0],np.arange(n))
                 or not np.array_equal(x[:,1],inp[:,0]) or np.any(x[:,2]<0)):
@@ -64,6 +70,58 @@ def compare(fixture, reference, actual):
     print('PASS: fixed-input native inference parity; not real-robot validation')
 
 
+def verify_checksums(repo):
+    """Verify the checked-in model and fixture before native execution."""
+    expected = {
+        'policy/dreamerv3/lite3_walk_r256.onnx',
+        'policy/dreamerv3/offline_fixture.txt',
+    }
+    manifest = repo / 'policy/dreamerv3/offline.sha256'
+    seen = set()
+    for line in manifest.read_text(encoding='utf-8').splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            raise ValueError('Malformed checksum manifest')
+        digest, name = parts
+        if name not in expected or name in seen:
+            raise ValueError(f'Unexpected or duplicate manifest entry: {name}')
+        if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError(f'Malformed SHA256: {name}')
+        actual = hashlib.sha256()
+        with (repo / name).open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                actual.update(block)
+        if actual.hexdigest() != digest:
+            raise ValueError(f'SHA256 mismatch: {name}')
+        seen.add(name)
+    if seen != expected:
+        raise ValueError('Incomplete checksum manifest')
+    print('PASS: model and fixture SHA256', flush=True)
+
+
+def verify(repo, binary, actual):
+    """Run only dreamer_offline_check and compare its captured stdout."""
+    repo = Path(repo).resolve()
+    binary = Path(binary).resolve()
+    actual = Path(actual)
+    if binary.name != 'dreamer_offline_check':
+        raise ValueError('Only the native offline checker is accepted')
+    if not binary.is_file():
+        raise ValueError(f'Offline checker not found: {binary}')
+    model_dir = repo / 'policy/dreamerv3'
+    model = model_dir / 'lite3_walk_r256.onnx'
+    fixture = model_dir / 'offline_fixture.txt'
+    reference = model_dir / 'offline_arm.txt'
+    if not reference.is_file():
+        raise ValueError(f'ARM reference missing: {reference}')
+    verify_checksums(repo)
+    # Never overwrite existing evidence, even if an earlier run failed.
+    with actual.open('x') as output:
+        subprocess.run([str(binary), str(model), str(fixture)],
+                       stdout=output, check=True)
+    compare(fixture, reference, actual)
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='cmd', required=True)
@@ -74,8 +132,13 @@ if __name__ == '__main__':
     c.add_argument('--fixture', required=True)
     c.add_argument('--reference', required=True)
     c.add_argument('--actual', required=True)
+    v = sub.add_parser('verify', help='Verify artifacts, run native offline checker and compare')
+    v.add_argument('--binary', required=True, help='Path to dreamer_offline_check')
+    v.add_argument('--actual', required=True, help='New path for captured output (must not exist)')
     a = p.parse_args()
     if a.cmd == 'generate':
         generate(a.out,a.frames)
-    else:
+    elif a.cmd == 'compare':
         compare(a.fixture,a.reference,a.actual)
+    else:
+        verify(Path(__file__).resolve().parents[2], a.binary, a.actual)

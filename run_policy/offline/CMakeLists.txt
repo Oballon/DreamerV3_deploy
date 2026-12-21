@@ -1,5 +1,5 @@
 # Standalone native build. Offline check has no SDK or state machine.
-# Opt-in shadow/preparation targets have no motion sender or hardware controller.
+# Shadow inference is read-only; dreamer_deploy also contains a timed motion path.
 cmake_minimum_required(VERSION 3.10)
 project(dreamer_offline LANGUAGES CXX)
 
@@ -36,8 +36,8 @@ target_include_directories(dreamer_offline_check PRIVATE
     "${repo}/types" "${repo}/run_policy" "${EIGEN_ROOT}" "${ONNX_RUNTIME_ROOT}/include")
 target_link_libraries(dreamer_offline_check PRIVATE "${ORT_LIBRARY}")
 
-# Opt-in native telemetry + policy inference; no Sender or hardware controller.
-option(DREAMER_ENABLE_SHADOW "Build read-only native Lite3 shadow inference" OFF)
+# Opt-in native telemetry + policy inference and separate timed deployment target.
+option(DREAMER_ENABLE_SHADOW "Build native Lite3 shadow and deployment targets (ARM only)" OFF)
 if(DREAMER_ENABLE_SHADOW)
     if(NOT platform STREQUAL "arm")
         message(FATAL_ERROR "Shadow inference must target native Lite3 ARM")
@@ -45,13 +45,13 @@ if(DREAMER_ENABLE_SHADOW)
     set(SDK_ROOT "${repo}/third_party/Lite3_MotionSDK" CACHE PATH "Vendor SDK directory")
     set(SDK_LIB "${SDK_ROOT}/lib/libdeeprobotics_legged_sdk_aarch64.so")
     if(NOT EXISTS "${SDK_LIB}" OR NOT EXISTS "${SDK_ROOT}/include/receiver.h")
-        message(FATAL_ERROR "Missing native MotionSDK")
+        message(FATAL_ERROR "Missing native MotionSDK at ${SDK_ROOT}; set SDK_ROOT to the reviewed installation")
     endif()
     # The installed SDK has been disassembled: Receiver() starts Work().
     # Do not silently use the different SDK shipped with the repository.
     file(SHA256 "${SDK_LIB}" SDK_SHA256)
     if(NOT SDK_SHA256 STREQUAL "a5fe3affebb5841840f012da19ebbb21da70d5b0daf47747ee60deebca085c7e")
-        message(FATAL_ERROR "Unreviewed MotionSDK version; use the reviewed installed SDK")
+        message(FATAL_ERROR "Unreviewed MotionSDK at ${SDK_LIB} (SHA256 ${SDK_SHA256}); set SDK_ROOT to the reviewed installation. Do not bypass the hash check.")
     endif()
     find_package(Threads REQUIRED)
     add_executable(dreamer_shadow
@@ -64,8 +64,8 @@ if(DREAMER_ENABLE_SHADOW)
         "${SDK_ROOT}/include" "${SDK_ROOT}/include/common")
     target_link_libraries(dreamer_shadow PRIVATE "${ORT_LIBRARY}" "${SDK_LIB}" Threads::Threads)
 
-    # Existing deployment executable: read-only mode plus compiled, locked motion path.
-    # The motion lock is not a CMake option.
+    # Deployment executable includes read-only inspection and a site-approved timed
+    # motion path. Building it or passing numeric checks is not motion clearance.
     add_executable(dreamer_deploy
         "${repo}/run_policy/lite3_dreamer_policy.cpp"
         "${repo}/state_machine/parameters/lite3_control_parameters.cpp"
