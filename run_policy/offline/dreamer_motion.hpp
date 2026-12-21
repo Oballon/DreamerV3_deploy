@@ -1,5 +1,5 @@
-// Included inside the native deployment TU, after Sample, Latest, observation
-// and ShadowRobot. Site configuration is supplied out-of-line.
+// Included inside the native deployment TU, after dreamer_rt telemetry types.
+// Site configuration is supplied out-of-line.
 void CheckMotionLimits(const ReviewedMotionConfig& cfg) {
     if (cfg.ip.empty() || cfg.port == 0 || !std::isfinite(cfg.max_roll) ||
         !std::isfinite(cfg.max_pitch) || cfg.max_roll <= 0 || cfg.max_pitch <= 0)
@@ -19,15 +19,42 @@ void CheckMotionConfig(const ReviewedMotionConfig& cfg) {
         cfg.trial_seconds>kMaxTrialSeconds)
         throw std::runtime_error("No bounded site-approved thermal risk exception");
 }
+void ExtractSdkTemps(const Sample& s, float temps[12]) {
+    for (int i=0; i<12; ++i) temps[i]=s.data.joint_data.joint_data[i].temperature;
+}
+dreamer_thermal::Report CurrentMotorReport(const Sample& s) {
+    float sdk_temps[12];
+    ExtractSdkTemps(s, sdk_temps);
+    const auto sdk=dreamer_thermal::ClassifyMotorTemps(sdk_temps, 12, "sdk");
+    static dreamer_thermal::Report vendor;
+    static Clock::time_point vendor_stamp{};
+    if (vendor_stamp.time_since_epoch().count()==0 ||
+        ms(Clock::now()-vendor_stamp)>=500.0) {
+        vendor=dreamer_thermal::ReadVendorMotorTemps();
+        vendor_stamp=Clock::now();
+    }
+    return dreamer_thermal::CombineMotorReports(sdk, vendor);
+}
+void CheckThermal(const Sample& s, bool require_ready) {
+    const auto motors=CurrentMotorReport(s);
+    const auto host=dreamer_thermal::ReadHostTempC();
+    if (dreamer_thermal::BlocksMotion(motors, host) ||
+        (require_ready && !dreamer_thermal::ReadyToArm(motors, host)))
+        throw std::runtime_error("Thermal check rejected: "+
+            dreamer_thermal::FormatReport(motors)+"; "+
+            dreamer_thermal::FormatReport(host));
+}
 void CheckMotionSample(const Sample& s, const RobotBasicState& ro, const ReviewedMotionConfig& cfg) {
-    // SDK temperature is unavailable and diagnostic only for this limited
-    // site-approved trial. Native thermal protection remains unverified.
+    // Prefer SDK temperatures when they are plausible. All-zero SDK readings
+    // are unavailable; a fresh vendor log may still supply motor temperatures.
+    // Timed trial remains a bound, not a substitute for an overtemp trip.
     if (cfg.thermal!=ThermalProtection::SiteApprovedTimedTrial || cfg.trial_seconds<kMinTrialSeconds ||
         cfg.trial_seconds>kMaxTrialSeconds)
         throw std::runtime_error("No bounded site-approved thermal risk exception");
     if (!s.valid || ms(Clock::now()-s.received) >= 20.0)
         throw std::runtime_error("Motion telemetry expired: valid="+std::to_string(s.valid)+
             " sample_age_ms="+std::to_string(ms(Clock::now()-s.received)));
+    CheckThermal(s, false);
     if (std::abs(ro.base_rpy(0)) > cfg.max_roll || std::abs(ro.base_rpy(1)) > cfg.max_pitch)
         throw std::runtime_error("Motion posture rejected: roll_rad="+std::to_string(ro.base_rpy(0))+
             " max_roll_rad="+std::to_string(cfg.max_roll)+
@@ -41,21 +68,42 @@ void CheckMotionSample(const Sample& s, const RobotBasicState& ro, const Reviewe
                 l.q_min,l.q_max,l.max_dq,l.max_tau));
     }
 }
-RobotCmd EncodeMotionCommand(const MatXf& cmd,const RobotBasicState& ro,const ReviewedMotionConfig& cfg) {
+void CheckMotionCommandBounds(const MatXf& cmd,const RobotBasicState& ro,const ReviewedMotionConfig& cfg,
+                              bool reject_estimated_torque) {
     if (cmd.rows()!=12 || cmd.cols()!=5 || !cmd.allFinite())
         throw std::runtime_error("Invalid joint command matrix");
-    RobotCmd result{};
     for (int i=0; i<12; ++i) {
         const auto& l=cfg.limits[i];
         const float kp=cmd(i,0), q=cmd(i,1), kd=cmd(i,2), dq=cmd(i,3), ff=cmd(i,4);
-        const float estimated=kp*(q-ro.joint_pos(i))+kd*(dq-ro.joint_vel(i))+ff;
+        const float estimated=dreamer_command_limit::EstimatedTorque(
+            kp,q,kd,dq,ff,ro.joint_pos(i),ro.joint_vel(i));
         if (kp<0 || kp>l.max_kp || kd<0 || kd>l.max_kd ||
             (kp>0 && (q<l.q_min || q>l.q_max)) || std::abs(dq)>l.max_dq ||
-            std::abs(ff)>l.max_tau || !std::isfinite(estimated) || std::abs(estimated)>l.max_tau)
+            std::abs(ff)>l.max_tau || !std::isfinite(estimated) ||
+            (reject_estimated_torque && std::abs(estimated)>l.max_tau))
             throw std::runtime_error(dreamer_diagnostics::Command(
                 joint_names[i], {kp,q,kd,dq,ff,estimated},
                 {ro.joint_pos(i),ro.joint_vel(i),ro.joint_tau(i)},
                 l.q_min,l.q_max,l.max_dq,l.max_tau,l.max_kp,l.max_kd));
+    }
+}
+RobotCmd EncodeMotionCommand(const MatXf& cmd,const RobotBasicState& ro,const ReviewedMotionConfig& cfg) {
+    // Application commands may be projected onto the reviewed envelope.
+    // Hidden SDK handback damping is validated separately and must still reject.
+    CheckMotionCommandBounds(cmd,ro,cfg,false);
+    RobotCmd result{};
+    for (int i=0; i<12; ++i) {
+        const auto& l=cfg.limits[i];
+        float kp=cmd(i,0), q=cmd(i,1), kd=cmd(i,2), dq=cmd(i,3), ff=cmd(i,4);
+        if (!dreamer_command_limit::SaturateJointCommand(
+                kp,q,kd,dq,ff,ro.joint_pos(i),ro.joint_vel(i),l.q_min,l.q_max,l.max_tau)) {
+            const float estimated=dreamer_command_limit::EstimatedTorque(
+                kp,q,kd,dq,ff,ro.joint_pos(i),ro.joint_vel(i));
+            throw std::runtime_error(dreamer_diagnostics::Command(
+                joint_names[i], {kp,q,kd,dq,ff,estimated},
+                {ro.joint_pos(i),ro.joint_vel(i),ro.joint_tau(i)},
+                l.q_min,l.q_max,l.max_dq,l.max_tau,l.max_kp,l.max_kd));
+        }
         auto& joint=result.joint_cmd[i];
         joint.kp=kp; joint.position=q; joint.kd=kd; joint.velocity=dq; joint.torque=ff;
     }
@@ -93,7 +141,9 @@ public:
         if (attempted_ || blocked_ || motion_interrupt)
             throw std::runtime_error("Acquisition blocked");
         attempted_=true;
-        deadline_=Clock::now()+std::chrono::seconds(cfg.trial_seconds);
+        // RobotStateInit can block for several seconds. Keep a separate init
+        // budget so the useful stand/walk window is not consumed by reset.
+        deadline_=Clock::now()+std::chrono::seconds(12);
         RequireTime();
         sender_=new Sender(cfg.ip,cfg.port);
         RequireTime();
@@ -104,9 +154,16 @@ public:
         sender_->ControlGet(SDK);
         RequireTime();
         requested_=true; // API returned; not a firmware acknowledgement
+        deadline_=Clock::now()+std::chrono::seconds(cfg.trial_seconds);
     }
     void Send(RobotCmd& cmd) {
-        if (!sender_ || !requested_ || blocked_ || motion_interrupt)
+        SendImpl(cmd,true);
+    }
+    void SendFaultDamping(RobotCmd& cmd) {
+        SendImpl(cmd,false);
+    }
+    void SendImpl(RobotCmd& cmd, bool respect_interrupt) {
+        if (!sender_ || !requested_ || blocked_ || (respect_interrupt && motion_interrupt))
             throw std::runtime_error("Motion transmission blocked");
         RequireTime();
         try {sender_->SendCmd(cmd); RequireTime();}
@@ -119,19 +176,20 @@ public:
                                 const ReviewedMotionConfig& cfg) {
         if (!sender_ || !requested_ || blocked_ || motion_interrupt)
             throw std::runtime_error("Normal handback blocked");
-        blocked_=true; // single attempt; never resume or retry on failure
         CheckMotionSample(s,ro,cfg);
         // Validate the installed SDK's hidden damping command too.
         // Site review must confirm this exact installed SDK implementation.
         MatXf hidden=MatXf::Zero(12,5);
         hidden.col(2).setConstant(5.f);
-        (void)EncodeMotionCommand(hidden,ro,cfg);
+        // Installed SDK sends this damping command itself. Do not saturate it.
+        CheckMotionCommandBounds(hidden,ro,cfg,true);
         if (motion_interrupt || ms(Clock::now()-s.received)>=20.0)
             throw std::runtime_error("Normal handback observation expired/interrupted");
         // Installed SDK alone sleeps two seconds during handback. Leave
         // headroom before starting the blocking call; no hard real-time
         // guarantee is claimed for that call or for firmware behavior.
         RequireTime(std::chrono::milliseconds(3000));
+        blocked_=true; // single attempt; never resume or retry on failure
         sender_->ControlGet(ROBOT);
         handback_returned_=true;
         RequireTime();
@@ -196,6 +254,10 @@ Sample PostAcquisitionSample(const std::shared_ptr<Latest>& latest,MotionPort& p
         if (sample.valid && sample.received>handoff &&
             (!anchor.valid || sample.received>anchor.received)) {
             if (anchor.valid) {
+                if (dreamer_timing::TickSmallRegression(sample.data.tick,anchor.data.tick)) {
+                    anchor=sample;
+                    continue;
+                }
                 const uint32_t dt=dreamer_timing::TickDelta(sample.data.tick,anchor.data.tick);
                 const double arrival=ms(sample.received-anchor.received);
                 if (dreamer_timing::PostAcquisitionPair(dt,arrival) &&
@@ -212,12 +274,16 @@ Sample PostAcquisitionSample(const std::shared_ptr<Latest>& latest,MotionPort& p
         std::to_string(anchor.data.tick));
 }
 
+void TryFaultDamping(MotionPort& port, const std::shared_ptr<Latest>& latest,
+                     const ReviewedMotionConfig& cfg);
+
 int RunMotion(const std::string& model,uint32_t trial_seconds) {
     // Must happen before Receiver construction, terminal arming, or Sender.
     const auto cfg=ReviewedConfig(trial_seconds);
     CheckMotionConfig(cfg);
-    std::cout<<"SITE-APPROVED TIMED TRIAL; thermal protection under SDK remains UNVERIFIED.\n"
-             <<"Maximum host acquisition window: "<<cfg.trial_seconds<<" s including reset/exit.\n"
+    std::cout<<"SITE-APPROVED TIMED TRIAL; firmware thermal protection under SDK remains UNVERIFIED.\n"
+             <<"Host trips on plausible motor/host overtemp; all-zero SDK temperatures are unavailable.\n"
+             <<"Init budget: 12 s. Control/exit budget after SDK request: "<<cfg.trial_seconds<<" s.\n"
              <<"Plan normal exit early; independent stop and on-site supervision required.\n";
     if (!isatty(STDIN_FILENO)) throw std::runtime_error("Motion requires a local interactive terminal");
     motion_interrupt=0;
@@ -241,6 +307,7 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
     uint32_t previous=s.data.tick;
     auto last_fresh=Clock::now();
     std::cout<<"Terminal commands: arm, stand, walk, lie, damp, quit. No automatic motion.\n";
+    try {
     while (!motion_interrupt) {
         port.CheckDeadline();
         std::vector<std::string> lines;
@@ -259,6 +326,7 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
                 user->Set(RobotMotionState::JointDamping);
             } else if (line=="arm" && !armed && state==kIdle) {
                 s=latest->get();
+                CheckThermal(s, true);
                 CheckMotionSample(s,observation(s.data,true),cfg);
                 robot->observation=observation(s.data,true);
                 robot->stamp=0.0; // fresh local idle epoch
@@ -271,8 +339,13 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
             } else if (armed && !acquired && line=="stand" && state==kIdle)
                 user->Set(RobotMotionState::StandingUp);
             else if (acquired && line=="walk" && state==kStandUp &&
-                     robot->stamp-state_enter>=2.0*ControlParameters(RobotType::Lite3).stand_duration_)
+                     robot->stamp-state_enter>=2.0*ControlParameters(RobotType::Lite3).stand_duration_ &&
+                     Lite3NearHeightPose(robot->observation.joint_pos,
+                                         ControlParameters(RobotType::Lite3).stand_height_,
+                                         ControlParameters(RobotType::Lite3), 0.20f))
                 user->Set(RobotMotionState::RLControlMode);
+            else if (acquired && line=="walk" && state==kStandUp)
+                std::cerr<<"Walk rejected until stand posture is within 0.20 rad\n";
             else if (acquired && line=="lie" && (state==kStandUp || state==kRLControl))
                 user->Set(RobotMotionState::LieDown);
             else if (acquired && line=="damp" && state!=kIdle)
@@ -295,6 +368,13 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
         s=latest->get();
         auto now=Clock::now();
         const double host_gap=ms(now-last_fresh), sample_age=ms(now-s.received);
+        if (dreamer_timing::TickSmallRegression(s.data.tick, previous)) {
+            std::cout<<"Tick resync previous="<<previous
+                     <<" current="<<s.data.tick<<"\n";
+            previous=s.data.tick;
+            last_fresh=now;
+            continue;
+        }
         const uint32_t dt=dreamer_timing::TickDelta(s.data.tick,previous);
         if(dreamer_timing::ActiveTimingFault(host_gap,sample_age,dt)) {
             const std::string detail="previous_tick="+std::to_string(previous)+
@@ -303,7 +383,8 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
                 " acquired="+std::to_string(acquired);
             // Before we own control, drop readiness and any pending StandUp
             // request. The operator must explicitly arm again on fresh data.
-            // After acquisition no timestamp/scheduling faults are ignored.
+            // After acquisition, only a 1-10 count backward tick is resynced;
+            // larger gaps, resets, and stale samples remain hard faults.
             if (!acquired && machine.CurrentState()==kIdle) {
                 armed=false;
                 user->Set(RobotMotionState::WaitingForStand);
@@ -374,4 +455,31 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
         throw std::runtime_error("Interrupted before normal handback; host commands ended, motor state unknown");
     std::cout<<"Motion loop ended before SDK acquisition.\n";
     return 0;
+    } catch (...) {
+        if (acquired) {
+            std::cerr<<"Attempting guarded damping after fault; independent stop still required.\n";
+            TryFaultDamping(port, latest, cfg);
+        }
+        throw;
+    }
+}
+
+void TryFaultDamping(MotionPort& port, const std::shared_ptr<Latest>& latest,
+                     const ReviewedMotionConfig& cfg) {
+    const auto deadline=Clock::now()+std::chrono::milliseconds(400);
+    MatXf damp=MatXf::Zero(12,5);
+    damp.col(2).setConstant(2.5f);
+    while (Clock::now()<deadline) {
+        try {
+            port.CheckDeadline();
+            const auto sample=latest->get();
+            const auto ro=observation(sample.data,true);
+            CheckMotionSample(sample,ro,cfg);
+            auto cmd=EncodeMotionCommand(damp,ro,cfg);
+            port.SendFaultDamping(cmd);
+        } catch (...) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
 }

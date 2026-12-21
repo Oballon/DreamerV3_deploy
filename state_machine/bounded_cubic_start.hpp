@@ -1,6 +1,6 @@
 #pragma once
 
-#if !defined(DREAMER_STATE_SIM) && !defined(DREAMER_DEPLOY_PREPARE)
+#if !defined(DREAMER_STATE_SIM) && !defined(DREAMER_DEPLOY)
 #error "Dreamer simulation / locked deployment preparation only"
 #endif
 #include "parameters/control_parameters.h"

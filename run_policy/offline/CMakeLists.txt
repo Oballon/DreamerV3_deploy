@@ -69,11 +69,11 @@ if(DREAMER_ENABLE_SHADOW)
     add_executable(dreamer_deploy
         "${repo}/run_policy/lite3_dreamer_policy.cpp"
         "${repo}/state_machine/parameters/lite3_control_parameters.cpp"
-        dreamer_shadow.cpp dreamer_motion_release.cpp)
+        dreamer_deploy.cpp dreamer_motion_release.cpp)
     set_target_properties(dreamer_deploy PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON
         BUILD_RPATH "${ONNX_RUNTIME_ROOT}/lib;${SDK_ROOT}/lib")
     target_compile_definitions(dreamer_deploy PRIVATE
-        DREAMER_OFFLINE_ONLY=1 DREAMER_SHADOW_ONLY=1 DREAMER_DEPLOY_PREPARE=1)
+        DREAMER_OFFLINE_ONLY=1 DREAMER_DEPLOY=1)
     target_include_directories(dreamer_deploy PRIVATE
         "${repo}/types" "${repo}/run_policy" "${EIGEN_ROOT}" "${ONNX_RUNTIME_ROOT}/include"
         "${SDK_ROOT}/include" "${SDK_ROOT}/include/common"

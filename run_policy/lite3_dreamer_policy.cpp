@@ -127,7 +127,7 @@ bool Lite3DreamerPolicy::CarryIsReset() const {
     return p.first[0] && run_cnt_ == 0 && zero(p.deter) && zero(p.stoch) && zero(p.raw) && zero(p.clipped);
 }
 void Lite3DreamerPolicy::DisplayPolicyInfo() {
-    std::cerr<<"[Dreamer] simulation-only: fixed 0.5 m/s, 20 ms, 45 -> 12\n";
+    std::cerr<<"[Dreamer] fixed 0.5 m/s, 20 ms, 45 -> 12\n";
 }
 const std::array<float,12>& Lite3DreamerPolicy::ClippedAction() const { return impl_->clipped; }
 const std::array<float,12>& Lite3DreamerPolicy::RawAction() const { return impl_->raw; }

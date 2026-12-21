@@ -11,8 +11,9 @@
 #pragma once
 
 #include "state_base.h"
-#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY_PREPARE)
+#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY)
 #include "bounded_cubic_start.hpp"
+#include "lite3_posture.hpp"
 #endif
 
 class StandUpState : public StateBase{
@@ -33,7 +34,7 @@ private:
         init_joint_pos_ = current_joint_pos_;
         init_joint_vel_ = current_joint_vel_;
         time_stamp_record_ = run_time_;
-#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY_PREPARE)
+#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY)
         BoundCubicStartVelocity("StandUp", *cp_ptr_, stand_duration_,
                                init_joint_pos_, goal_joint_pos_, init_joint_vel_);
 #endif
@@ -148,8 +149,13 @@ public:
             return StateName::kStandUp;
         }else{
             if(uc_ptr_->GetUserCommand().target_mode == int(RobotMotionState::RLControlMode)){
+#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY)
+                if(!Lite3NearHeightPose(ri_ptr_->GetJointPosition(), cp_ptr_->stand_height_,
+                                        *cp_ptr_, 0.20f)){
+                    return StateName::kStandUp;
+                }
+#endif
                 return StateName::kRLControl;
-                std::cout << "stand up success" << std::endl;
             }else if(uc_ptr_->GetUserCommand().target_mode == int(RobotMotionState::LieDown)){
                 return StateName::kLieDown;
             }

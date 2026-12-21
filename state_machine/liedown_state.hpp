@@ -5,7 +5,7 @@
 #pragma once
 
 #include "state_base.h"
-#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY_PREPARE)
+#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY)
 #include "bounded_cubic_start.hpp"
 #endif
 
@@ -27,7 +27,7 @@ private:
         init_joint_pos_ = current_joint_pos_;
         init_joint_vel_ = current_joint_vel_;
         time_stamp_record_ = run_time_;
-#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY_PREPARE)
+#if defined(DREAMER_STATE_SIM) || defined(DREAMER_DEPLOY)
         BoundCubicStartVelocity("LieDown", *cp_ptr_, liedown_duration_,
                                init_joint_pos_, goal_joint_pos_, init_joint_vel_);
 #endif

@@ -35,7 +35,7 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 
 cxx="${CXX:-c++}"
-for test in test_dreamer_fault_diagnostics test_dreamer_timing_guard; do
+for test in test_dreamer_fault_diagnostics test_dreamer_timing_guard test_dreamer_command_limit test_dreamer_thermal_guard; do
     "$cxx" -std=c++17 -Wall -Wextra -Werror \
         "run_policy/offline/$test.cpp" -o "$log_dir/$test"
     "$log_dir/$test"
@@ -102,7 +102,7 @@ if [[ -n "$sdk_root" ]]; then
     fi
 else
     # Check the repository SDK and existing CMake caches, not the entire robot.
-    candidates=("$repo/third_party/Lite3_MotionSDK")
+    candidates=("$repo/third_party/Lite3_MotionSDK" "/home/ysc/Lite3_MotionSDK")
     while IFS= read -r -d '' cache; do
         while IFS= read -r candidate; do
             [[ -n "$candidate" ]] && candidates+=("$candidate")

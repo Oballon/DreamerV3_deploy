@@ -12,13 +12,15 @@
 
 ## 1. 不接触机器人硬件的离线验证
 
-要求：原生 Linux C++17 编译器、支持以下命令的 CMake（3.13+）、Python 3.6+（仅生成新合成输入需要 NumPy）。
+要求：原生 Linux C++17 编译器、CMake 3.10+、Python 3.6+（仅生成新合成输入需要 NumPy）。
+Lite3 运动主机常见为 CMake 3.10，下面使用该版本也支持的写法。
 
 在仓库根目录编译默认的离线目标。无需 MotionSDK，不连接机器人。
 
 ```bash
-cmake -S run_policy/offline -B build-offline -DDREAMER_ENABLE_SHADOW=OFF
-cmake --build build-offline --target dreamer_offline_check -j2
+mkdir -p build-offline
+(cd build-offline && cmake ../run_policy/offline -DDREAMER_ENABLE_SHADOW=OFF)
+cmake --build build-offline --target dreamer_offline_check -- -j2
 ```
 
 仓库包含 aarch64/ARM ONNX Runtime 1.22.0，但不包含 x86_64 版本。
@@ -27,10 +29,11 @@ cmake --build build-offline --target dreamer_offline_check -j2
 ```bash
 # 先设置为工作站上实际的原生 ONNX Runtime 根目录，包含 include/ 和 lib/
 export ONNX_RUNTIME_ROOT=/path/to/onnxruntime-linux-x64-1.22.0
-cmake -S run_policy/offline -B build-offline-x86 \
+mkdir -p build-offline-x86
+(cd build-offline-x86 && cmake ../run_policy/offline \
   -DDREAMER_ENABLE_SHADOW=OFF \
-  -DONNX_RUNTIME_ROOT="$ONNX_RUNTIME_ROOT"
-cmake --build build-offline-x86 --target dreamer_offline_check -j2
+  -DONNX_RUNTIME_ROOT="$ONNX_RUNTIME_ROOT")
+cmake --build build-offline-x86 --target dreamer_offline_check -- -j2
 ```
 
 使用已有的固定输入与 ARM 参考数据（不要重新生成输入来替代已有回归基准）：
@@ -86,7 +89,11 @@ SHA256（从初始提交中的二进制核算）为：
 安装目录，并保持 CMake 哈希校验原样；默认目录不满足要求时构建应失败。
 如果已审查的 SDK 不可用，先停止实机部署工作，重新核对厂商版本与安全审查记录。
 
-当前源码中，SDK 模式下的固件热保护仍注明为未验证；限时试验配置并非热保护机制。
+站立指令仍受 24/24/36 Nm 审查上限约束。超过该包络的主机 PD 指令会被投影回上限后再发送；投影不能抬高力矩上限，也不等于实机已经站稳。进入行走前还要求关节接近站立姿态。故障退出时，若遥测仍通过检查，主机会尝试短时阻尼；这不是独立急停。SDK 交还控制权时内部发送的 kd=5 阻尼指令仍按原力矩上限拒绝，不会被投影放行。
+
+限时试验在 SDK 请求返回后才开始计算 15–60 秒控制/退出窗口。`RobotStateInit()` 单独限制在 12 秒内，因为该调用可能阻塞数秒。SDK 交接时 1–10 个计数的 tick 回退按重新同步处理，不当作无符号回绕后的巨大步长。更大的缺口、复位或过期采样仍立即故障。
+
+SDK 关节温度若全为 0 °C，按不可用处理，不视为电机冷却。主机在读到可信温度后，电机达到 90 °C 或主机达到 70 °C 会拒绝继续运动；主机达到厂商等待阈值 55 °C 时不允许 arm。厂商日志中的关节温度可作为 SDK 温度缺失时的辅助证据，控制环只读取日志末尾，避免整文件扫描占掉 20 ms 采样窗口。`dreamer_deploy --check-thermal` 只读检查温度，不取得控制权。固件 120 °C 过温保护在 SDK 模式下仍未验证；限时试验不能代替温度保护。
 不得将编译成功、离线回归通过、数字配置检查通过或只读影子推理通过等同于实机放行。
 必须按现场安全规范独立确认控制权交接、独立停止、通信异常处置和其他必要条件。
 本 README 不提供启动实机运动的操作步骤，也不授予实机运行权限。

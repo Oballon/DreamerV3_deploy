@@ -112,7 +112,7 @@ public:
         imu_normal_flag_ = ImuDataNormalCheck();
         // Keep periodic synchronous console output out of the native
         // deployment control loop. All state/IMU/joint checks still run.
-#ifndef DREAMER_DEPLOY_PREPARE
+#ifndef DREAMER_DEPLOY
         if (((ri_ptr_->GetInterfaceTimeStamp() - last_print_time) > 1)) {
                 DisplayProprioceptiveInfo();
                 DisplayAxisValue();
