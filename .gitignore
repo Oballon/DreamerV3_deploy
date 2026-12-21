@@ -1,0 +1,37 @@
+# 编译产物
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+*.o
+*.a
+
+# Python 缓存及环境
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 运行日志
+logs/
+*.log
+core
+core.*
+
+# 编辑器配置
+.vscode/
+.idea/
+
+# 本地配置及敏感信息
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 临时文件
+*.tmp
+*.bak
