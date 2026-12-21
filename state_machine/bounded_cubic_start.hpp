@@ -30,12 +30,18 @@ inline void BoundCubicStartVelocity(const char* state, const ControlParameters& 
         if (!std::isfinite(lo) || !std::isfinite(hi) || !(lo < hi) ||
             !std::isfinite(vmax) || !(vmax > 0.f) ||
             x0(i) < lo || x0(i) > hi || xf(i) < lo || xf(i) > hi)
-            throw std::runtime_error(std::string(state) + " endpoint/limit invalid at joint " + std::to_string(i));
+            throw std::runtime_error(std::string(state) + " endpoint/limit invalid at joint " + std::to_string(i) +
+                " q_initial_rad=" + std::to_string(x0(i)) + " q_final_rad=" + std::to_string(xf(i)) +
+                " q_min_rad=" + std::to_string(lo) + " q_max_rad=" + std::to_string(hi) +
+                " vmax_rad_s=" + std::to_string(vmax));
         const float middle = 3.f*(xf(i)-x0(i))/T;
         const float lower = std::max({-vmax, 3.f*(lo-x0(i))/T, middle-vmax});
         const float upper = std::min({ vmax, 3.f*(hi-x0(i))/T, middle+vmax});
         if (!std::isfinite(lower) || !std::isfinite(upper) || lower > upper)
-            throw std::runtime_error(std::string(state) + " infeasible cubic velocity bounds at joint " + std::to_string(i));
+            throw std::runtime_error(std::string(state) + " infeasible cubic velocity bounds at joint " + std::to_string(i) +
+                " q_initial_rad=" + std::to_string(x0(i)) + " q_final_rad=" + std::to_string(xf(i)) +
+                " duration_s=" + std::to_string(T) + " lower_rad_s=" + std::to_string(lower) +
+                " upper_rad_s=" + std::to_string(upper));
         const float before = v0(i);
         v0(i) = std::clamp(before, lower, upper);
         if (before != v0(i))

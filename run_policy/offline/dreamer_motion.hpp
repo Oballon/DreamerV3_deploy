@@ -26,14 +26,19 @@ void CheckMotionSample(const Sample& s, const RobotBasicState& ro, const Reviewe
         cfg.trial_seconds>kMaxTrialSeconds)
         throw std::runtime_error("No bounded site-approved thermal risk exception");
     if (!s.valid || ms(Clock::now()-s.received) >= 20.0)
-        throw std::runtime_error("Motion telemetry expired");
+        throw std::runtime_error("Motion telemetry expired: valid="+std::to_string(s.valid)+
+            " sample_age_ms="+std::to_string(ms(Clock::now()-s.received)));
     if (std::abs(ro.base_rpy(0)) > cfg.max_roll || std::abs(ro.base_rpy(1)) > cfg.max_pitch)
-        throw std::runtime_error("Motion posture rejected");
+        throw std::runtime_error("Motion posture rejected: roll_rad="+std::to_string(ro.base_rpy(0))+
+            " max_roll_rad="+std::to_string(cfg.max_roll)+
+            " pitch_rad="+std::to_string(ro.base_rpy(1))+" max_pitch_rad="+std::to_string(cfg.max_pitch));
     for (int i=0; i<12; ++i) {
         const auto& l=cfg.limits[i];
         if (ro.joint_pos(i)<l.q_min || ro.joint_pos(i)>l.q_max ||
             std::abs(ro.joint_vel(i))>l.max_dq || std::abs(ro.joint_tau(i))>l.max_tau)
-            throw std::runtime_error(std::string("Measured joint limit: ")+joint_names[i]);
+            throw std::runtime_error(dreamer_diagnostics::MeasuredJoint(
+                joint_names[i], {ro.joint_pos(i),ro.joint_vel(i),ro.joint_tau(i)},
+                l.q_min,l.q_max,l.max_dq,l.max_tau));
     }
 }
 RobotCmd EncodeMotionCommand(const MatXf& cmd,const RobotBasicState& ro,const ReviewedMotionConfig& cfg) {
@@ -47,7 +52,10 @@ RobotCmd EncodeMotionCommand(const MatXf& cmd,const RobotBasicState& ro,const Re
         if (kp<0 || kp>l.max_kp || kd<0 || kd>l.max_kd ||
             (kp>0 && (q<l.q_min || q>l.q_max)) || std::abs(dq)>l.max_dq ||
             std::abs(ff)>l.max_tau || !std::isfinite(estimated) || std::abs(estimated)>l.max_tau)
-            throw std::runtime_error(std::string("Rejected joint command: ")+joint_names[i]);
+            throw std::runtime_error(dreamer_diagnostics::Command(
+                joint_names[i], {kp,q,kd,dq,ff,estimated},
+                {ro.joint_pos(i),ro.joint_vel(i),ro.joint_tau(i)},
+                l.q_min,l.q_max,l.max_dq,l.max_tau,l.max_kp,l.max_kd));
         auto& joint=result.joint_cmd[i];
         joint.kp=kp; joint.position=q; joint.kd=kd; joint.velocity=dq; joint.torque=ff;
     }
