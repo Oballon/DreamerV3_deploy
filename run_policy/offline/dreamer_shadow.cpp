@@ -27,6 +27,7 @@
 #include "sender.h"
 #include "dreamer_motion_config.h"
 #include "dreamer_fault_diagnostics.hpp"
+#include "dreamer_timing_guard.hpp"
 #include <poll.h>
 #include <csignal>
 #include <cerrno>

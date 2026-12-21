@@ -196,9 +196,9 @@ Sample PostAcquisitionSample(const std::shared_ptr<Latest>& latest,MotionPort& p
         if (sample.valid && sample.received>handoff &&
             (!anchor.valid || sample.received>anchor.received)) {
             if (anchor.valid) {
-                const uint32_t dt=sample.data.tick-anchor.data.tick;
+                const uint32_t dt=dreamer_timing::TickDelta(sample.data.tick,anchor.data.tick);
                 const double arrival=ms(sample.received-anchor.received);
-                if (dt>0 && dt<=20 && arrival<20.0 &&
+                if (dreamer_timing::PostAcquisitionPair(dt,arrival) &&
                     ms(Clock::now()-sample.received)<20.0 && ms(Clock::now()-handoff)<20.0)
                     return sample;
                 // No application joint command has been transmitted yet.
@@ -295,8 +295,8 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
         s=latest->get();
         auto now=Clock::now();
         const double host_gap=ms(now-last_fresh), sample_age=ms(now-s.received);
-        const uint32_t dt=s.data.tick-previous;
-        if(host_gap>=20.0 || sample_age>=20.0 || dt>20) {
+        const uint32_t dt=dreamer_timing::TickDelta(s.data.tick,previous);
+        if(dreamer_timing::ActiveTimingFault(host_gap,sample_age,dt)) {
             const std::string detail="previous_tick="+std::to_string(previous)+
                 " current_tick="+std::to_string(s.data.tick)+" delta_tick="+std::to_string(dt)+
                 " host_gap_ms="+std::to_string(host_gap)+" sample_age_ms="+std::to_string(sample_age)+
@@ -310,7 +310,7 @@ int RunMotion(const std::string& model,uint32_t trial_seconds) {
                 std::cerr<<"Idle timing fault; disarmed without SDK acquisition: "<<detail<<"\n";
                 continue;
             }
-            throw std::runtime_error((dt>20 ? "Motion timestamp gap or reset: " :
+            throw std::runtime_error((dreamer_timing::TickGapOrReset(dt) ? "Motion timestamp gap or reset: " :
                 "Motion telemetry timeout: ")+detail);
         }
         if(dt==0) {std::this_thread::sleep_for(std::chrono::microseconds(200)); continue;}

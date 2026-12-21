@@ -56,7 +56,22 @@ python3 run_policy/offline/dreamer_offline_fixture.py verify \
 python3 -m unittest discover -s run_policy/offline -p 'test_*.py' -v
 ```
 
-## 2. ARM 部署依赖及安全边界
+## 2. 一键编译与非运动预检
+
+在机器人没有运行主动控制程序、处于现场确认的安全状态时，运行：
+
+```bash
+bash scripts/deploy_preflight.sh
+```
+
+脚本运行独立 C++ 边界测试，核验模型/固定输入、编译并运行离线推理，
+从现有 CMake 缓存中寻找已审查的 SDK，构建部署目标并执行数值配置检查。
+每次使用新的构建和日志目录，记录 Git 版本与完整预检输出，不启动运动或读取现场遥测。
+若未发现已审查 SDK，可显式提供 `--sdk-root /path/to/reviewed/sdk`；哈希不匹配时失败。
+NumPy 不可用时会保留原生推理输出，数值一致性仍待验证（退出码 3）。
+可用 `--unit-only` 仅运行无需 SDK 的独立测试。
+
+## 3. ARM 部署依赖及安全边界
 
 `DREAMER_ENABLE_SHADOW=ON` 只在原生 ARM 平台允许，构建 `dreamer_shadow`
 及 `dreamer_deploy`。后者不仅包含只读模式，也包含有时间限制的实机控制路径。
@@ -76,7 +91,7 @@ SHA256（从初始提交中的二进制核算）为：
 必须按现场安全规范独立确认控制权交接、独立停止、通信异常处置和其他必要条件。
 本 README 不提供启动实机运动的操作步骤，也不授予实机运行权限。
 
-## 3. 版本与第三方资产
+## 4. 版本与第三方资产
 
 - 复现实验应记录 Git 提交 ID、模型/固定输入 SHA256、ONNX Runtime 版本、SDK SHA256、
   目标架构、编译配置以及实际结果文件。
