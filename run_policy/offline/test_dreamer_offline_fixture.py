@@ -2,14 +2,19 @@
 import contextlib
 import hashlib
 import io
+import importlib.util
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
+from dreamer_offline_fixture import compare, generate, read_rows, verify, verify_checksums
 
-from dreamer_offline_fixture import compare, generate, verify, verify_checksums
+
+def write_rows(path, rows):
+    with Path(path).open('w', encoding='utf-8') as out:
+        for row in rows:
+            out.write(' '.join(str(x) for x in row) + '\n')
 
 
 class OfflineValidationTests(unittest.TestCase):
@@ -24,17 +29,17 @@ class OfflineValidationTests(unittest.TestCase):
         self.fixture = self.model_dir / 'offline_fixture.txt'
         self.reference = self.model_dir / 'offline_arm.txt'
         self.actual = self.repo / 'actual.txt'
-        self.inp = np.zeros((4, 177))
-        self.inp[[0, 2], 0] = 1
-        self.out = np.zeros((4, 679))
-        self.out[:, 0] = np.arange(4)
-        self.out[:, 1] = self.inp[:, 0]
-        self.out[:, 2] = 1
-        self.out[:, 515:643:4] = 1
-        self.out[:, 667:679] = np.tile([0., -.65, 1.3], 4)
-        np.savetxt(self.fixture, self.inp)
-        np.savetxt(self.reference, self.out)
-        np.savetxt(self.actual, self.out)
+        self.inp = [[0.] * 177 for _ in range(4)]
+        self.inp[0][0] = self.inp[2][0] = 1.
+        self.out = [[0.] * 679 for _ in range(4)]
+        for frame, row in enumerate(self.out):
+            row[0:3] = [frame, self.inp[frame][0], 1.]
+            for k in range(515, 643, 4):
+                row[k] = 1.
+            row[667:679] = [0., -.65, 1.3] * 4
+        write_rows(self.fixture, self.inp)
+        write_rows(self.reference, self.out)
+        write_rows(self.actual, self.out)
         self.manifest = self.model_dir / 'offline.sha256'
         self.manifest.write_text(''.join(
             f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(self.repo)}\n'
@@ -53,57 +58,70 @@ class OfflineValidationTests(unittest.TestCase):
     def test_valid_comparison(self):
         self.compare()
 
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'NumPy only needed for generation')
     def test_generate_has_expected_shape_and_resets(self):
         path = self.repo / 'generated.txt'
         with contextlib.redirect_stdout(io.StringIO()):
             generate(path, 8)
-        data = np.loadtxt(path)
-        self.assertEqual(data.shape, (8, 177))
-        self.assertEqual(np.flatnonzero(data[:, 0]).tolist(), [0, 4])
+        data = list(read_rows(path, 177))
+        self.assertEqual(len(data), 8)
+        self.assertEqual([i for i, row in enumerate(data) if row[0]], [0, 4])
 
     def test_missing_initial_reset(self):
-        self.inp[0, 0] = 0
-        np.savetxt(self.fixture, self.inp)
-        self.out[:, 1] = self.inp[:, 0]
-        np.savetxt(self.reference, self.out)
-        np.savetxt(self.actual, self.out)
+        self.inp[0][0] = 0
+        write_rows(self.fixture, self.inp)
+        for frame, row in enumerate(self.out):
+            row[1] = self.inp[frame][0]
+        write_rows(self.reference, self.out)
+        write_rows(self.actual, self.out)
         with self.assertRaisesRegex(ValueError, 'reset sequence'):
             self.compare()
 
     def test_invalid_reset_flag(self):
-        self.inp[1, 0] = 2
-        np.savetxt(self.fixture, self.inp)
+        self.inp[1][0] = 2
+        write_rows(self.fixture, self.inp)
         with self.assertRaisesRegex(ValueError, 'reset sequence'):
             self.compare()
 
     def test_nonfinite_data(self):
-        self.out[0, 3] = np.nan
-        np.savetxt(self.actual, self.out)
+        self.out[0][3] = float('nan')
+        write_rows(self.actual, self.out)
         with self.assertRaisesRegex(ValueError, 'Nonfinite'):
             self.compare()
 
     def test_invalid_categorical_state(self):
-        self.out[0, 516] = 1
-        np.savetxt(self.actual, self.out)
+        self.out[0][516] = 1
+        write_rows(self.actual, self.out)
         with self.assertRaisesRegex(ValueError, 'categorical state'):
             self.compare()
 
     def test_invalid_clipped_action(self):
-        self.out[0, 655] = .5
-        np.savetxt(self.actual, self.out)
+        self.out[0][655] = .5
+        write_rows(self.actual, self.out)
         with self.assertRaisesRegex(ValueError, 'clipped action'):
             self.compare()
 
     def test_invalid_joint_target(self):
-        self.out[0, 667] = .1
-        np.savetxt(self.actual, self.out)
+        self.out[0][667] = .1
+        write_rows(self.actual, self.out)
         with self.assertRaisesRegex(ValueError, 'joint target'):
             self.compare()
 
     def test_parity_drift(self):
-        self.out[0, 3] = .01
-        np.savetxt(self.actual, self.out)
+        self.out[0][3] = .01
+        write_rows(self.actual, self.out)
         with self.assertRaisesRegex(SystemExit, 'FAIL: native inference parity'):
+            self.compare()
+
+    def test_wrong_frame_count(self):
+        write_rows(self.actual, self.out[:-1])
+        with self.assertRaisesRegex(ValueError, 'frame counts differ'):
+            self.compare()
+
+    def test_wrong_column_count(self):
+        self.out[0].pop()
+        write_rows(self.actual, self.out)
+        with self.assertRaisesRegex(ValueError, 'Unexpected dimensions'):
             self.compare()
 
     def test_checksum_rejects_modified_model(self):

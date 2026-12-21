@@ -40,15 +40,17 @@ for test in test_dreamer_fault_diagnostics test_dreamer_timing_guard; do
         "run_policy/offline/$test.cpp" -o "$log_dir/$test"
     "$log_dir/$test"
 done
-has_numpy=0
-if command -v python3 >/dev/null && python3 -c 'import numpy' >/dev/null 2>&1; then
-    has_numpy=1
+has_python=0
+if command -v python3 >/dev/null && python3 -c 'import sys; sys.exit(sys.version_info < (3, 6))' >/dev/null 2>&1; then
+    has_python=1
+fi
+if ((has_python)); then
     python3 -m unittest discover -s run_policy/offline -p 'test_*.py' -v
 else
-    echo "Python/NumPy unavailable: Python verifier tests pending."
+    echo "Python 3.6+ unavailable: verifier unit tests and numerical comparison pending."
 fi
 if ((unit_only)); then
-    if ((!has_numpy)); then exit 3; fi
+    if ((!has_python)); then exit 3; fi
     echo "Unit-only checks complete. Native inference and deployment check not run."
     exit 0
 fi
@@ -63,14 +65,14 @@ sha256sum --check policy/dreamerv3/offline.sha256
 build_dir="$(mktemp -d "$repo/build-preflight-XXXXXX")"
 printf 'Build directory: %s\n' "$build_dir"
 printf '%s\n' "$build_dir" > "$log_dir/build_dir.txt"
-cmake_args=(-S run_policy/offline -B "$build_dir")
+cmake_args=("$repo/run_policy/offline")
 if [[ -n "$onnx_root" ]]; then
     onnx_root="$(realpath -- "$onnx_root")"
     cmake_args+=("-DONNX_RUNTIME_ROOT=$onnx_root")
 fi
-cmake "${cmake_args[@]}" -DDREAMER_ENABLE_SHADOW=OFF
-cmake --build "$build_dir" --target dreamer_offline_check -j "$jobs"
-if ((has_numpy)); then
+(cd "$build_dir" && cmake "${cmake_args[@]}" -DDREAMER_ENABLE_SHADOW=OFF)
+cmake --build "$build_dir" --target dreamer_offline_check -- -j"$jobs"
+if ((has_python)); then
     python3 run_policy/offline/dreamer_offline_fixture.py verify \
         --binary "$build_dir/dreamer_offline_check" \
         --actual "$log_dir/offline_actual.txt"
@@ -78,7 +80,7 @@ else
     "$build_dir/dreamer_offline_check" \
         policy/dreamerv3/lite3_walk_r256.onnx policy/dreamerv3/offline_fixture.txt \
         > "$log_dir/offline_actual.txt"
-    echo "Native offline output saved; numerical parity still pending (NumPy unavailable)."
+    echo "Native offline output saved; numerical parity still pending (Python 3.6+ unavailable)."
 fi
 
 # Match the already reviewed SDK exactly. Never relax the CMake hash guard.
@@ -120,11 +122,11 @@ else
 fi
 
 echo "Reviewed SDK root: $sdk_root"
-cmake "${cmake_args[@]}" -DDREAMER_ENABLE_SHADOW=ON "-DSDK_ROOT=$sdk_root"
-cmake --build "$build_dir" --target dreamer_deploy -j "$jobs"
+(cd "$build_dir" && cmake "${cmake_args[@]}" -DDREAMER_ENABLE_SHADOW=ON "-DSDK_ROOT=$sdk_root")
+cmake --build "$build_dir" --target dreamer_deploy -- -j"$jobs"
 # This subcommand exits before constructing the SDK Receiver/Sender.
 "$build_dir/dreamer_deploy" --check-config
-if ((!has_numpy)); then
+if ((!has_python)); then
     echo "PRECHECK PARTIAL: native compile and numeric configuration checked; parity pending."
     exit 3
 fi
