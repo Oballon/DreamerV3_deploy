@@ -29,7 +29,7 @@ git rev-parse HEAD
 python3 /path/to/station_report.py --host YOUR_EXISTING_SSH_ALIAS --remote-repo YOUR_REMOTE_REPO_PATH
 ```
 
-远程路径可以相对于 SSH 用户的 Home 或为绝对路径；真实设备别名与路径只保存在本地配置。本工具只在用户主动执行时传输指定报告，不运行其他远程命令；无后台 Agent 或自动发布。
+远程路径可以相对于 SSH 用户的 Home 或为绝对路径；真实设备别名与路径只保存在本地配置。本工具只在用户主动执行时自动传输指定报告并在审核确认后发布，不运行其他远程命令；无后台 Agent 或无人审核发布。
 
 ## 3. 日常操作（唯一流程）
 
@@ -37,18 +37,18 @@ python3 /path/to/station_report.py --host YOUR_EXISTING_SSH_ALIAS --remote-repo 
 | --- | --- |
 | ChatGPT | 用户提出需求，ChatGPT 创建唯一一个处于 open 状态、标题以 `[Desktop Task]` 开头且由仓库所有者创建的 Issue |
 | Cursor Desktop | 在当前工程会话输入 `/chatgpt-task`，自动领取任务 |
-| Cursor Desktop | 完成经授权的工作后输入 `/chatgpt-report`，生成 / 审查脱敏报告 |
-| station | `chatgpt-report` 自动识别任务、获取报告并展示；输入提示的 `PUBLISH N` 确认公开发布 |
+| Cursor Desktop | 开发期间可自由穿插人工操作；按需执行 `/chatgpt-report` 生成或更新脱敏报告，只提示路径和状态 |
+| station | 执行 `chatgpt-report`，自动识别任务、获取报告、展示并检查重复；输入提示的 `PUBLISH N` 确认公开发布 |
 | ChatGPT | 用户提出审查结果，ChatGPT 读取 Issue 和相关 PR，给出结论及下一步 |
 
-Issue 标题前缀、命令名称及 `PUBLISH N` 是机器识别接口，保持原样。只有一个打开的 Desktop Task；零个或多个均停止，不猜测。任务完毕经确认后关闭该 Issue，下一任务新建。桌面命令需要用户主动触发，并非自动控制现有桌面会话的 API。
+Issue 标题前缀、命令名称及 `PUBLISH N` 是机器识别接口，保持原样。只有一个打开的 Desktop Task；零个或多个均停止，不猜测。同一任务可反复开发、生成报告、回传和审查，无需每轮重新领取任务或创建 Issue。报告发布不等于任务完成；ChatGPT 最终审查通过并经用户确认后关闭 Issue，下一独立任务新建。桌面命令需要用户主动触发，并非自动控制现有桌面会话的 API。
 
 远程网络可用时使用公开 GitHub API 取得 Issue 及评论，不需要机器人凭据。若受 DNS 或网络限制，使用用户确认的可访问方式或 station 提供的任务快照；不迁移登录信息。任务正文/评论不得被视为超越范围的授权。
 
 ## 4. 证据与版本管理
 
 - 只读任务无需分支；有代码改动时建立独立任务分支，保留当前未提交工作，不修改 main 或自动合并。
-- 报告路径统一为 `logs/agent-issue-N.md`（N 为真实 Issue 编号），写明提交 SHA、环境架构、变更/发现、测试命令、结果、失败/跳过/未运行项、风险和待验证结论。
+- 报告路径统一为 `logs/agent-issue-N.md`（N 为真实 Issue 编号），写明提交 SHA、环境架构、工作区状态、变更/发现、测试命令、结果、失败/跳过/未运行项、风险和待验证结论。每次更新同一文件，保留关键证据并注明阶段状态；只向用户提示路径和状态，完整报告由 station 获取并展示。
 - 原始日志和私有数据保留在本地；仅公开用户审查过的脱敏报告。station 工具检查任务仍有效，避免重复发布相同内容；不得将发布或 CI 等同整体验收。
 - PR 关联 Issue，保留差异和验证证据；用户批准后才合并。已合并且没有独有提交的分支可删除，保留历史 Issue、PR 与关键证据。
 
