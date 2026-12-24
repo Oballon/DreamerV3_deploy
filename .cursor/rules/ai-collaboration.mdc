@@ -1,0 +1,6 @@
+---
+description: Shared repository collaboration and hardware safety rules
+alwaysApply: true
+---
+
+Read and follow the root `AGENTS.md` and `docs/AI_WORKFLOW.md` before working on a task. Use the assigned GitHub Issue for the current objective; do not silently broaden its scope. Keep hardware operations manual and never publish raw local logs.
