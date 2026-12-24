@@ -3,6 +3,9 @@ Refs #
 
 ## Changes and tested revision
 
+Development workspace / target architecture (do not disclose host/IP identifiers):
+
+
 ## Verification
 | Check / command | Result | Evidence or limitation |
 |---|---|---|
