@@ -1,19 +1,21 @@
 ---
-name: Engineering task
-about: Scoped development, diagnosis, or offline validation
-title: "[Task] "
+name: 工程协作任务
+about: 面向 Cursor Desktop 的开发、诊断或离线验证任务
+title: "[Desktop Task] "
 labels: ""
 ---
 
-## Objective and context
+## 目标与背景
 
-## Base revision and evidence
+## 基准版本及证据
 
-## Scope / non-goals
+## 工作范围及不包含事项
 
-## Acceptance criteria
-- [ ] Relevant offline checks run; command, commit SHA and outcome recorded.
-- [ ] Failures, skips and remaining checks explicitly recorded.
+## 验收标准
 
-## Safety and data boundaries
-No autonomous hardware access or motion; preserve reviewed guards and benchmarks. Public repository: do not attach raw logs, credentials or sensitive data.
+- [ ] 记录实际执行的检查、命令、提交 SHA 及结果；无须重复已通过的无关检查。
+- [ ] 明确失败、跳过、未运行项及待验证结论。
+
+## 安全与数据边界
+
+禁止未经授权的硬件访问、遥测与运动，保留已审查的保护和基准。公开仓库不得附带原始日志、凭据或敏感数据。

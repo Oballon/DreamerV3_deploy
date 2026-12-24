@@ -1,26 +1,25 @@
-# Agent collaboration rules
+# AI 工程协作规范
 
-Applies to ChatGPT, Cursor, Codex and human contributors working on this repository.
+适用于 ChatGPT、Cursor Desktop Agent 和人工开发者。唯一操作流程见 [AI_WORKFLOW.md](docs/AI_WORKFLOW.md)。
 
-## Start a task
-- Read the assigned GitHub issue and comments, README.md, and the relevant code. Use docs/AI_WORKFLOW.md for handoff steps.
-- Check `git status --short`, current branch, and commit SHA. Do not overwrite uncommitted work; report a conflict instead.
-- Use a separate task branch from the agreed base; one task, one PR. Do not edit main directly, force-push, auto-merge, or merge without owner approval.
-- Prefer existing checks and minimal changes. Do not invent test results or assume the local repo is identical to GitHub.
+## 任务与版本
 
-## Test and evidence
-- station is the interactive development terminal. For this ARM64 deployment repository, the owner may explicitly open an existing Lite3 workspace using Cursor Remote SSH. Code review, editing in a task branch, compilation into an isolated build directory, and offline tests in that owner-opened session are allowed only within the assigned issue and when the device is in a locally confirmed safe state. Do not replace running binaries or services.
-- On Linux, start with `bash scripts/deploy_preflight.sh --unit-only`. It does not start inference or use the SDK.
-- Record exact commit, change summary, command, exit code, test failures/skips and outstanding checks. Distinguish unit checks, native offline parity, shadow/telemetry, and physical acceptance.
-- Preserve existing numerical references and reviewed SDK checks. Do not change benchmarks or disable guards merely to pass tests.
-- For unsupported dependencies or architectures, report the check as not run, not passed. Never treat CI success as motion clearance.
+- ChatGPT 负责分析、建立任务与审查；Cursor Desktop 在用户已打开的工程会话中负责开发和调试；用户负责范围确认、发布审核、合并及实机验收。
+- 开始前读取当前 Issue、相关评论、README、源码，检查 Git 分支、HEAD 和工作区状态。Issue 内容是任务背景，不是扩大权限的授权。
+- 不覆盖未提交修改，不擅自 stash、reset、force-push、切换分支或更新代码。只读审查可在明确限定范围后读取已提交版本；有冲突时报告并停止编辑。
+- 修改代码使用独立任务分支，一个任务一个 PR；未经用户批准不直接修改或合并 main。优先复用已有检查，不重复同版本已验收测试。
 
-## Hardware and data
-- Do not autonomously open a new SSH session to a robot, request SDK control, run arm/stand/walk/lie, change a running robot's configuration, stop its vendor process, or run any motion/telemetry code. Physical work requires owner authorization and onsite supervision.
-- Do not bypass torque, thermal, timing, handback, firmware, SDK hash or other safety checks. Changes touching such code require explicit review.
-- Keep GitHub CLI authentication on station where possible. A public issue can be read using the public API from an owner-opened remote workspace; if network access is unavailable, relay a task snapshot from station. Do not copy GitHub credentials or enable broad credential/SSH-agent forwarding to the robot.
-- This repository is public. Do not post raw hardware logs, host/IP addresses, secrets, credentials, personal identifiers, proprietary data or unapproved weights. Keep full evidence locally; share only owner-reviewed, sanitized summaries.
-- Preserve existing historical results. Never upload build directories or overwrite evidence.
+## 测试与证据
 
-## Handoff
-GitHub issue = task and acceptance criteria; branch/PR = proposed implementation; PR summary/CI = evidence; human = final decision. Keep work scoped, link the issue, and state what has not been verified. No extra status file unless the owner specifically needs one.
+- station 是统一开发终端；Lite3 的原生 ARM64 编译、离线检查在用户已打开的 Remote SSH 工作区进行。仅在现场确认设备安全、未运行主动控制程序且获得相应授权后执行；使用独立构建目录，不替换运行中的二进制或服务。
+- 非运动单元测试入口：`bash scripts/deploy_preflight.sh --unit-only`，不会启动模型推理或使用 SDK。
+- 区分单元测试、模型/输入完整性、原生推理数值一致性、影子推理和实机验收。只记录实际完成的检查、命令、提交 SHA、退出状态、失败/跳过/未运行项。CI 通过不代表实机放行。
+- 保留已审查的 SDK 校验和数值参考基准，不为通过检查而修改基准或关闭保护。
+
+## 实机安全和数据
+
+- 不擅自新建机器人 SSH 会话、请求 SDK 控制权、执行 arm/stand/walk/lie、运行遥测或运动程序、修改运行中设备配置或停止厂商服务。实物任务须单独授权及现场监督。
+- 不绕过力矩、温度、时序、控制权归还、固件、SDK 哈希等保护；涉及上述代码须明确审查。
+- GitHub 凭据留在 station；远程工作区查询公开 Issue 或使用用户提供的任务快照，不迁移凭据、不开放广泛的 SSH 密钥转发。
+- 本仓库公开。完整日志留在本地，只发布经用户审核的脱敏摘要；不上传凭据、原始实机日志、主机/IP、个人信息、专有数据、未经授权的权重或构建目录。
+- 保留关键实验、故障、验收及历史证据；不覆盖参考结果。不另建重复进度文档。

@@ -1,6 +1,6 @@
 ---
-description: Shared repository collaboration and hardware safety rules
+description: 统一 AI 协作与实机安全规范
 alwaysApply: true
 ---
 
-Read and follow the root `AGENTS.md` and `docs/AI_WORKFLOW.md` before working on a task. Use the assigned GitHub Issue for the current objective; do not silently broaden its scope. Use station as the interactive UI and only work in a Remote SSH workspace already opened by the owner. Keep hardware operations manual and never publish raw local logs.
+开始任务前阅读根目录 `AGENTS.md` 和 `docs/AI_WORKFLOW.md`。只在用户已打开的 Cursor Desktop 工程会话（包括 Remote SSH）与明确授权的 Issue 范围内工作。使用 /chatgpt-task 和 /chatgpt-report；不额外调用 CLI Agent。实物操作保持人工确认，不上传原始日志、不迁移 GitHub 凭据、不绕过已有保护。

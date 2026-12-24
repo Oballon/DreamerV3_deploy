@@ -1,21 +1,22 @@
-## Issue
+## 关联任务
+
 Refs #
 
-## Changes and tested revision
+## 修改内容与测试版本
 
-Development workspace / target architecture (do not disclose host/IP identifiers):
+开发环境/目标架构（不披露主机或 IP 标识）：
 
+## 验证结果
 
-## Verification
-| Check / command | Result | Evidence or limitation |
-|---|---|---|
-| Unit-only preflight | Not run | |
-| Model / fixture checksum | Not run | |
-| Native numerical parity | Not run | |
-| Physical validation | Not run | |
+| 检查及命令 | 结果 | 证据或限制 |
+| --- | --- | --- |
+| 非运动单元测试 | 未运行 | |
+| 模型及固定输入校验 | 未运行 | |
+| 原生数值一致性 | 未运行 | |
+| 实机验证 | 未运行 | |
 
-## Residual risks / unverified behavior
+## 剩余风险及待验证事项
 
-- [ ] Public diff and evidence reviewed for sensitive data.
-- [ ] Existing safety guards and historical reference outputs preserved, or separately reviewed change explained.
-- [ ] No autonomous robot access or motion; owner approval required for any physical checks.
+- [ ] 已审核公开差异和证据，确认不含敏感数据。
+- [ ] 保留现有安全保护与历史参考输出；如需变更，另行说明并接受审查。
+- [ ] 未擅自访问机器人或启动运动，涉及实物的检查须另外授权。
