@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Owner-invoked report publisher on station. No robot commands or Agent invocation."""
+"""Station 报告回传：按训练或部署仓库独立领取任务，仅传输审核报告。"""
 import argparse
 import json
 import os
@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 REPO = "Oballon/DreamerV3_deploy"
+REPOSITORIES = (REPO, "Oballon/dreamerv3")
 OWNER = "Oballon"
 PREFIX = "[Desktop Task]"
 
@@ -18,10 +19,10 @@ def gh(*args):
                           stdout=subprocess.PIPE, timeout=60).stdout
 
 
-def active_issue():
+def active_issue(repo):
     if gh("api", "user", "--jq", ".login").strip().lower() != OWNER.lower():
         raise RuntimeError("Sign in to GitHub CLI as the repository owner.")
-    issues = json.loads(gh("issue", "list", "--repo", REPO, "--state", "open",
+    issues = json.loads(gh("issue", "list", "--repo", repo, "--state", "open",
                            "--author", OWNER, "--limit", "100",
                            "--json", "number,title,author"))
     if len(issues) == 100:
@@ -35,6 +36,8 @@ def active_issue():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--repo", choices=REPOSITORIES, default=REPO,
+                   help="任务所在仓库（默认部署仓库，兼容旧命令）。")
     p.add_argument("--host", required=True, help="Existing local SSH host alias.")
     p.add_argument("--remote-repo", required=True, help="Repo path relative to remote home, or absolute.")
     args = p.parse_args()
@@ -44,7 +47,8 @@ def main():
             or ".." in args.remote_repo.split("/") or args.remote_repo.startswith("-")):
         p.error("Use a simple existing path without shell syntax.")
     os.umask(0o077)
-    number = active_issue()
+    repo = args.repo
+    number = active_issue(repo)
     with tempfile.TemporaryDirectory(prefix="desktop-agent-report-") as tmp:
         report = Path(tmp) / "report.md"
         remote = f"{args.host}:{args.remote_repo.rstrip('/')}/logs/agent-issue-{number}.md"
@@ -54,19 +58,19 @@ def main():
         content = report.read_text(encoding="utf-8")
         if not content.strip() or any(ord(c) < 32 and c not in "\n\t" for c in content) or "\x7f" in content:
             raise RuntimeError("Empty report or unsafe control characters.")
-        print(f"\nPublic GitHub Issue #{number}; review ALL content below.\n")
+        print(f"\n公开 GitHub 目标：{repo}#{number}，请审核以下完整内容。\n")
         print(content)
-        if input(f"\nType PUBLISH {number} to post this exact reviewed report: ").strip() != f"PUBLISH {number}":
+        if input(f"\n确认向 {repo}#{number} 发布，请输入 PUBLISH {number}：").strip() != f"PUBLISH {number}":
             print("Cancelled; no report published.")
             return 0
-        if active_issue() != number:
+        if active_issue(repo) != number:
             raise RuntimeError("Active issue changed during review; stopped.")
-        existing = json.loads(gh("issue", "view", str(number), "--repo", REPO,
+        existing = json.loads(gh("issue", "view", str(number), "--repo", repo,
                                  "--json", "comments"))["comments"]
         if any((c.get("body") or "").strip() == content.strip() for c in existing):
             print("This exact report is already present; not posting again.")
             return 0
-        print(gh("issue", "comment", str(number), "--repo", REPO, "--body-file", str(report)).strip())
+        print(gh("issue", "comment", str(number), "--repo", repo, "--body-file", str(report)).strip())
         return 0
 
 
