@@ -7,11 +7,11 @@
 - **用户**：技术决策、确认任务范围、审查公开发布、合并及实机验收。
 - **GitHub**：任务、提交、PR 和脱敏证据；不是每次本地调试的中转站。
 
-station 是统一交互开发终端和 GitHub CLI 登录位置；A100 在单独训练仓库通过 Remote SSH 工作；Lite3 在用户已打开的现有部署工程中原生编译和离线诊断。本仓库不保存设备地址、账号凭据或私有实验数据。
+station 是统一交互开发终端和 GitHub CLI 登录位置；A100 在 [Oballon/dreamerv3](https://github.com/Oballon/dreamerv3) 训练仓库通过 Remote SSH 工作；Lite3 在用户已打开的现有部署工程中原生编译和离线诊断。本仓库不保存设备地址、账号凭据或私有实验数据。
 
 ## 2. 一次性配置
 
-在 station 安装可信来源的 GitHub CLI，执行 `gh auth status`；需要时执行 `gh auth login`。不将 GitHub 登录凭据复制至机器人。
+在 station 安装可信来源的 GitHub CLI，执行 `gh auth status`；需要时执行 `gh auth login`。不将 GitHub 登录凭据复制至远程设备。
 
 在 Cursor 主动连接对应设备并打开现有工程。同步规则前先检查：
 
@@ -26,22 +26,23 @@ git rev-parse HEAD
 在 station 使用仓库中 `scripts/station_report.py`。按实际 SSH 别名、远程工程路径配置本地启动命令 `chatgpt-report`，例如：
 
 ```bash
-python3 /path/to/station_report.py --host YOUR_EXISTING_SSH_ALIAS --remote-repo YOUR_REMOTE_REPO_PATH
+python3 /path/to/station_report.py --repo Oballon/DreamerV3_deploy --host YOUR_EXISTING_SSH_ALIAS --remote-repo YOUR_REMOTE_REPO_PATH
+python3 /path/to/station_report.py --repo Oballon/dreamerv3 --host YOUR_TRAINING_SSH_ALIAS --remote-repo YOUR_TRAINING_REPO_PATH
 ```
 
-远程路径可以相对于 SSH 用户的 Home 或为绝对路径；真实设备别名与路径只保存在本地配置。本工具只在用户主动执行时自动传输指定报告并在审核确认后发布，不运行其他远程命令；无后台 Agent 或无人审核发布。
+远程路径可以相对于 SSH 用户的 Home 或为绝对路径；真实设备别名与路径只保存在本地配置。station 将两组参数分别绑定至 `chatgpt-report lite3` 和 `chatgpt-report a100`；不带参数时兼容旧 Lite3 入口。本工具只在用户主动执行时自动传输指定报告并在审核确认后发布，不运行其他远程命令；无后台 Agent 或无人审核发布。
 
 ## 3. 日常操作（唯一流程）
 
 | 位置 | 操作 |
 | --- | --- |
-| ChatGPT | 用户提出需求，ChatGPT 创建唯一一个处于 open 状态、标题以 `[Desktop Task]` 开头且由仓库所有者创建的 Issue |
+| ChatGPT | 用户提出需求，ChatGPT 在当前目标仓库创建唯一一个处于 open 状态、标题以 `[Desktop Task]` 开头且由仓库所有者创建的 Issue |
 | Cursor Desktop | 在当前工程会话输入 `/chatgpt-task`，自动领取任务 |
 | Cursor Desktop | 开发期间可自由穿插人工操作；按需执行 `/chatgpt-report` 生成或更新脱敏报告，只提示路径和状态 |
-| station | 执行 `chatgpt-report`，自动识别任务、获取报告、展示并检查重复；输入提示的 `PUBLISH N` 确认公开发布 |
+| station | 执行 `chatgpt-report lite3` 或 `chatgpt-report a100`，自动识别对应仓库任务、获取报告、展示并检查重复；输入提示的 `PUBLISH N` 确认公开发布 |
 | ChatGPT | 用户提出审查结果，ChatGPT 读取 Issue 和相关 PR，给出结论及下一步 |
 
-Issue 标题前缀、命令名称及 `PUBLISH N` 是机器识别接口，保持原样。只有一个打开的 Desktop Task；零个或多个均停止，不猜测。同一任务可反复开发、生成报告、回传和审查；在同一对话中无需每轮重新领取任务。新开 Cursor 对话或切换会话后，先执行 `/chatgpt-task`，读取原 Issue、评论、已有报告和工作区状态并接续原任务，不新建重复 Issue。报告发布不等于任务完成；ChatGPT 最终审查通过并经用户确认后关闭 Issue，下一独立任务新建。桌面命令需要用户主动触发，并非自动控制现有桌面会话的 API。
+Issue 标题前缀、命令名称及 `PUBLISH N` 是机器识别接口，保持原样。每个仓库只允许一个打开的 Desktop Task；各自零个或多个均停止，不猜测。训练与部署可以并行，各自报告及评论独立；ChatGPT 通过仓库名和 Issue 编号关联跨仓库证据，不假定编号全局唯一。同一任务可反复开发、生成报告、回传和审查；在同一对话中无需每轮重新领取任务。新开 Cursor 对话或切换会话后，先执行 `/chatgpt-task`，读取原 Issue、评论、已有报告和工作区状态并接续原任务，不新建重复 Issue。报告发布不等于任务完成；ChatGPT 最终审查通过并经用户确认后关闭 Issue，下一独立任务新建。桌面命令需要用户主动触发，并非自动控制现有桌面会话的 API。
 
 远程网络可用时使用公开 GitHub API 取得 Issue 及评论，不需要机器人凭据。若受 DNS 或网络限制，使用用户确认的可访问方式或 station 提供的任务快照；不迁移登录信息。任务正文/评论不得被视为超越范围的授权。
 
@@ -49,7 +50,7 @@ Issue 标题前缀、命令名称及 `PUBLISH N` 是机器识别接口，保持�
 
 - 只读任务无需分支；有代码改动时建立独立任务分支，保留当前未提交工作，不修改 main 或自动合并。
 - 报告路径统一为 `logs/agent-issue-N.md`（N 为真实 Issue 编号），写明提交 SHA、环境架构、工作区状态、变更/发现、测试命令、结果、失败/跳过/未运行项、风险和待验证结论。每次更新同一文件，保留关键证据并注明阶段状态；只向用户提示路径和状态，完整报告由 station 获取并展示。
-- 跨对话报告只维护一份正文。更新前通过 `bash scripts/agent_report.sh read N` 取得最新内容及版本，用 `bash scripts/agent_report.sh write N VERSION` 从标准输入写入合并后的完整正文。工具用本地文件锁和版本校验防止协作写入互相覆盖，使用同目录原子替换便于 station 读取一致的报告。发生冲突时重新读取合并，不绕过锁；若缺少 `flock` 则停止更新并报告。锁不保护代码文件，不支持多任务同时领取，优先串行接续。重要证据与未解决的矛盾应保留，避免每轮重复无关日志及测试。
+- 跨对话报告只维护一份正文。更新前通过 `bash scripts/agent_report.sh read N` 取得最新内容及版本，用 `bash scripts/agent_report.sh write N VERSION` 从标准输入写入合并后的完整正文。工具用本地文件锁和版本校验防止协作写入互相覆盖，使用同目录原子替换便于 station 读取一致的报告。发生冲突时重新读取合并，不绕过锁；若缺少 `flock` 则停止更新并报告。锁不保护代码文件，每个仓库不支持多任务同时领取，优先串行接续。重要证据与未解决的矛盾应保留，避免每轮重复无关日志及测试。
 - 原始日志和私有数据保留在本地；仅公开用户审查过的脱敏报告。station 工具检查任务仍有效，避免重复发布相同内容；不得将发布或 CI 等同整体验收。
 - PR 关联 Issue，保留差异和验证证据；用户批准后才合并。已合并且没有独有提交的分支可删除，保留历史 Issue、PR 与关键证据。
 
@@ -66,4 +67,4 @@ sha256sum --check policy/dreamerv3/offline.sha256
 
 ## 6. 回传工具的边界
 
-`station_report.py` 只接受唯一所有者创建的开放任务，使用用户明确配置的既有 SSH 别名，通过 SCP 获取该任务报告，展示完整内容、要求明确确认并检查重复后发布。无自动 SSH 运动、CLI Agent、自动部署、自动合并或关闭 Issue。模拟测试已验证取消、确认发布及重复检测；实际协作流程曾完成报告回传，但每次运行仍应以真实结果为准。
+`station_report.py` 只接受目标仓库中唯一由所有者创建的开放任务，使用用户明确配置的既有 SSH 别名，通过 SCP 获取该任务报告，展示完整内容、要求明确确认并检查重复后发布。无自动 SSH 运动、CLI Agent、自动部署、自动合并或关闭 Issue。模拟测试已验证取消、确认发布及重复检测；实际协作流程曾完成报告回传，但每次运行仍应以真实结果为准。
