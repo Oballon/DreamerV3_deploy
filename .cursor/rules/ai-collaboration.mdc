@@ -1,6 +1,6 @@
 ---
-description: 统一 AI 协作与实机安全规范
+description: Lite3 自主开发与按需汇报
 alwaysApply: true
 ---
 
-开始任务前阅读根目录 `AGENTS.md` 和 `docs/AI_WORKFLOW.md`。只在用户已打开的 Cursor Desktop 工程会话（包括 Remote SSH）与明确授权的 Issue 范围内工作。使用 /chatgpt-task 和 /chatgpt-report；不额外调用 CLI Agent。实物操作保持人工确认，不上传原始日志、不迁移 GitHub 凭据、不绕过已有保护。
+遵循 AGENTS.md 和 docs/AI_WORKFLOW.md。根据用户当前目标自主开发调试，不等待 Issue、/chatgpt-task 或 ChatGPT 逐步审批；按需使用 /chatgpt-report 输出简洁中文结果。保留必要安全保护、权限、历史证据及敏感数据边界。
